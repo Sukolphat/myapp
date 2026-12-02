@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Noto_Sans_Thai, Noto_Serif_Thai } from "next/font/google";
-import type { Session } from "@supabase/supabase-js";
 import { supabase, supabaseReady } from "./lib/supabase";
 
 const noto = Noto_Sans_Thai({ subsets: ["thai", "latin"], weight: ["400", "700"] });
@@ -167,16 +166,14 @@ function Notice({ msg }: { msg: { text: string; ok: boolean } | null }) {
   );
 }
 
-function AuthScreen() {
-  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+const SESSION_KEY = "topup_user";
+
+function AuthScreen({ onLogin }: { onLogin: (username: string) => void }) {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [show, setShow] = useState(false);
-  const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [recovery, setRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -186,43 +183,27 @@ function AuthScreen() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setMsg(null);
-    const mail = email.trim();
-    if (!/^\S+@\S+\.\S+$/.test(mail)) return fail("กรุณากรอกอีเมลให้ถูกต้อง");
-    if (mode !== "forgot" && password.length < 6) return fail("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
-    if (mode === "register") {
-      if (name.trim().length < 2) return fail("กรุณากรอกชื่อที่แสดงอย่างน้อย 2 ตัวอักษร");
-      if (password !== confirm) return fail("รหัสผ่านทั้งสองช่องไม่ตรงกัน");
-    }
+    const u = username.trim();
+    if (!/^[A-Za-z0-9_.@-]{3,30}$/.test(u)) return fail("ชื่อผู้ใช้ 3–30 ตัว ใช้ได้เฉพาะ A-Z a-z 0-9 _ . @ -");
+    if (password.length < 6) return fail("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
+    if (mode === "register" && password !== confirm) return fail("รหัสผ่านทั้งสองช่องไม่ตรงกัน");
     setBusy(true);
     try {
-      if (mode === "login") {
-        const { error } = await supabase.auth.signInWithPassword({ email: mail, password });
-        if (error) throw error;
-      } else if (mode === "register") {
-        const { data, error } = await supabase.auth.signUp({
-          email: mail,
-          password,
-          options: { data: { display_name: name.trim() }, emailRedirectTo: window.location.origin },
-        });
-        if (error) throw error;
-        if (!data.session) {
-          setMode("login"); setPassword(""); setConfirm("");
-          setMsg({ text: `สมัครสำเร็จ! เราส่งอีเมลยืนยันไปที่ ${mail} แล้ว กรุณากดลิงก์ในอีเมลก่อนเข้าสู่ระบบ`, ok: true });
-        }
-      } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(mail, { redirectTo: window.location.origin });
-        if (error) throw error;
-        setMsg({ text: "ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่อีเมลแล้ว กรุณาตรวจกล่องจดหมาย", ok: true });
+      const fn = mode === "login" ? "login_user" : "register_user";
+      const { data, error } = await supabase.rpc(fn, { p_username: u, p_password: password });
+      if (error) throw error;
+      if (!data?.ok) {
+        return fail(
+          mode === "login" ? "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" : data?.error === "exists" ? "ชื่อผู้ใช้นี้ถูกใช้แล้ว" : "ข้อมูลสมัครไม่ถูกต้อง"
+        );
       }
+      onLogin(data.username as string);
     } catch (err) {
       fail(thError(err instanceof Error ? err.message : String(err)));
     } finally {
       setBusy(false);
     }
   }
-
-  const sub = mode === "register" ? "สร้างบัญชีเพื่อเริ่มเติมเกม" : mode === "forgot" ? "ใส่อีเมลเพื่อรับลิงก์ตั้งรหัสผ่านใหม่" : "เข้าสู่ระบบเพื่อเติมเกมและดูประวัติ";
-  const label = mode === "register" ? "สมัครสมาชิก" : mode === "forgot" ? "ส่งลิงก์ตั้งรหัสผ่าน" : "เข้าสู่ระบบ";
 
   return (
     <Shell>
@@ -232,90 +213,42 @@ function AuthScreen() {
             <Icon k="gem" bg="#3A3A41" size={76} radius={22} />
           </div>
           <h1 className="mt-4 text-3xl font-bold">เติมเกม</h1>
-          <p className="mt-1 text-sm text-[#B5B3BC]">{sub}</p>
+          <p className="mt-1 text-sm text-[#B5B3BC]">{mode === "login" ? "เข้าสู่ระบบเพื่อเติมเกมและดูประวัติ" : "สร้างบัญชีเพื่อเริ่มเติมเกม"}</p>
         </div>
 
         {!supabaseReady && (
           <p role="alert" className="mt-5 rounded-xl bg-[#9A6724]/25 px-3 py-2 text-xs text-[#F7E7A9]">
-            ยังไม่ได้ตั้งค่า Supabase — ใส่ NEXT_PUBLIC_SUPABASE_URL และ NEXT_PUBLIC_SUPABASE_ANON_KEY ใน .env.local แล้วรีสตาร์ต
+            ยังไม่ได้ตั้งค่า Supabase — ใส่ NEXT_PUBLIC_SUPABASE_ANON_KEY ใน .env.local แล้วรีสตาร์ต
           </p>
         )}
 
-        {mode !== "forgot" && (
-          <div className="mt-6 grid grid-cols-2 rounded-2xl bg-[#26262B] p-1">
-            {(["login", "register"] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={mode === m} onClick={() => switchMode(m)} className={`h-10 rounded-xl text-sm font-bold ${mode === m ? "bg-[#E8C872] text-[#0F0F11]" : "text-[#B5B3BC]"}`}>
-                {m === "login" ? "เข้าสู่ระบบ" : "สมัครสมาชิก"}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="mt-6 grid grid-cols-2 rounded-2xl bg-[#26262B] p-1">
+          {(["login", "register"] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => switchMode(m)} className={`h-10 rounded-xl text-sm font-bold ${mode === m ? "bg-[#E8C872] text-[#0F0F11]" : "text-[#B5B3BC]"}`}>
+              {m === "login" ? "เข้าสู่ระบบ" : "สมัครสมาชิก"}
+            </button>
+          ))}
+        </div>
 
         <form onSubmit={submit} noValidate className="mt-5 flex flex-col gap-3">
-          {mode === "register" && (
-            <Field label="ชื่อที่แสดง">
-              <input className={inputC} value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" placeholder="เช่น ผู้เล่นหมายเลข 1" />
-            </Field>
-          )}
-          <Field label="อีเมล">
-            <input className={inputC} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" inputMode="email" placeholder="you@example.com" />
+          <Field label="ชื่อผู้ใช้ (username)">
+            <input className={inputC} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" placeholder="เช่น player01" />
           </Field>
-          {mode !== "forgot" && (
-            <Field label="รหัสผ่าน">
-              <div className="relative">
-                <input className={`${inputC} pr-16`} type={show ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder="อย่างน้อย 6 ตัวอักษร" />
-                <button type="button" onClick={() => setShow(!show)} aria-label={show ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"} className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#E8C872]">
-                  {show ? "ซ่อน" : "แสดง"}
-                </button>
-              </div>
-            </Field>
-          )}
+          <Field label="รหัสผ่าน">
+            <div className="relative">
+              <input className={`${inputC} pr-16`} type={show ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder="อย่างน้อย 6 ตัวอักษร" />
+              <button type="button" onClick={() => setShow(!show)} aria-label={show ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"} className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#E8C872]">
+                {show ? "ซ่อน" : "แสดง"}
+              </button>
+            </div>
+          </Field>
           {mode === "register" && (
             <Field label="ยืนยันรหัสผ่าน">
               <input className={inputC} type={show ? "text" : "password"} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
             </Field>
           )}
           <Notice msg={msg} />
-          <button type="submit" disabled={busy} className={`${btnY} mt-1`}>{busy ? "กำลังดำเนินการ…" : label}</button>
-          {mode === "login" && (
-            <button type="button" onClick={() => switchMode("forgot")} className="h-10 text-sm text-[#E8C872]">ลืมรหัสผ่าน?</button>
-          )}
-          {mode === "forgot" && (
-            <button type="button" onClick={() => switchMode("login")} className="h-10 text-sm text-[#E8C872]">‹ กลับไปเข้าสู่ระบบ</button>
-          )}
-        </form>
-      </div>
-    </Shell>
-  );
-}
-
-function RecoveryScreen({ onDone }: { onDone: () => void }) {
-  const [pw, setPw] = useState("");
-  const [pw2, setPw2] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (pw.length < 6) return setMsg({ text: "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร", ok: false });
-    if (pw !== pw2) return setMsg({ text: "รหัสผ่านทั้งสองช่องไม่ตรงกัน", ok: false });
-    setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password: pw });
-    setBusy(false);
-    if (error) return setMsg({ text: thError(error.message), ok: false });
-    onDone();
-  }
-
-  return (
-    <Shell>
-      <div className="h-full overflow-y-auto px-6 pb-8 pt-16">
-        <h1 className="text-2xl font-bold">ตั้งรหัสผ่านใหม่</h1>
-        <p className="mt-1 text-sm text-[#B5B3BC]">กรอกรหัสผ่านใหม่ของคุณ</p>
-        <form onSubmit={submit} noValidate className="mt-6 flex flex-col gap-3">
-          <Field label="รหัสผ่านใหม่"><input className={inputC} type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></Field>
-          <Field label="ยืนยันรหัสผ่านใหม่"><input className={inputC} type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" /></Field>
-          <Notice msg={msg} />
-          <button type="submit" disabled={busy} className={btnY}>{busy ? "กำลังบันทึก…" : "บันทึกรหัสผ่านใหม่"}</button>
+          <button type="submit" disabled={busy} className={`${btnY} mt-1`}>{busy ? "กำลังดำเนินการ…" : mode === "login" ? "เข้าสู่ระบบ" : "สมัครสมาชิก"}</button>
         </form>
       </div>
     </Shell>
@@ -345,20 +278,18 @@ export default function Page() {
   const [faqOpen, setFaqOpen] = useState(-1);
   const [helpTopic, setHelpTopic] = useState("");
   const [helpMsg, setHelpMsg] = useState("");
+  const [session, setSession] = useState<{ username: string } | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: "error" | "ok" | "info" } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setAuthReady(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === "PASSWORD_RECOVERY") setRecovery(true);
-    });
-    return () => sub.subscription.unsubscribe();
+    try {
+      const u = localStorage.getItem(SESSION_KEY);
+      if (u) setSession({ username: u });
+    } catch {}
+    setAuthReady(true);
   }, []);
 
   if (!authReady) {
@@ -370,14 +301,21 @@ export default function Page() {
       </Shell>
     );
   }
-  if (recovery) return <RecoveryScreen onDone={() => setRecovery(false)} />;
-  if (!session) return <AuthScreen />;
+  if (!session) {
+    return (
+      <AuthScreen
+        onLogin={(u) => {
+          try { localStorage.setItem(SESSION_KEY, u); } catch {}
+          setSession({ username: u });
+        }}
+      />
+    );
+  }
 
-  const user = session.user;
-  const meta = user.user_metadata?.display_name;
-  const displayName = (typeof meta === "string" && meta) || user.email?.split("@")[0] || "ผู้เล่น";
-  const logout = async () => {
-    await supabase.auth.signOut();
+  const displayName = session.username;
+  const logout = () => {
+    try { localStorage.removeItem(SESSION_KEY); } catch {}
+    setSession(null);
     reset();
   };
 
@@ -652,7 +590,7 @@ export default function Page() {
               <div className="flex h-[60px] items-center"><h1 className="flex-1 text-2xl font-bold">บัญชี</h1></div>
               <div className="flex items-center gap-4 rounded-2xl bg-gradient-to-br from-[#44444C] to-[#1F1F24] p-4">
                 <div className="rounded-full bg-[conic-gradient(from_200deg,#F7E7A9,#B8892B,#F7E7A9,#8A6A2F,#F7E7A9)] p-[3px]"><Icon k="crown" bg="#3A3A41" fg="#E8C872" size={64} radius={32} /></div>
-                <div className="flex-1"><b className="block truncate text-lg">{displayName}</b><div className="truncate text-xs">{user.email}</div></div>
+                <div className="flex-1"><b className="block truncate text-lg">{displayName}</b><div className="truncate text-xs">เข้าสู่ระบบแล้ว</div></div>
                 <span className="rounded-full bg-[#E8C872] px-2.5 py-0.5 text-xs font-bold text-[#0F0F11]">สมาชิก Gold</span>
               </div>
               <div className={`${cardC} mt-3 flex py-3`}>
