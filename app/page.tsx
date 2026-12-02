@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Noto_Sans_Thai, Noto_Serif_Thai } from "next/font/google";
-import { supabase, supabaseReady } from "./lib/supabase";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { createClient } from "@supabase/supabase-js";
 
-const noto = Noto_Sans_Thai({ subsets: ["thai", "latin"], weight: ["400", "700"] });
-const serif = Noto_Serif_Thai({ subsets: ["thai", "latin"], weight: ["600", "700"], variable: "--font-serif" });
+/* ---------- Supabase (ไม่ต้องมีไฟล์ lib แยก) ---------- */
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://asiandoyoidcfnxkrvqi.supabase.co";
+const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+/** false = ยังไม่ได้ใส่ anon key ใน .env.local / Environment Variables บน Vercel */
+const supabaseReady = Boolean(SUPABASE_URL && SUPABASE_KEY);
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY || "placeholder-anon-key");
+
+/* ---------- ฟอนต์ (โหลดจาก Google Fonts ตรงๆ ไม่ใช้ next/font) ---------- */
+const FONT_CSS = "@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;700&family=Noto+Serif+Thai:wght@600;700&display=swap');";
+const FONT_VARS = { fontFamily: "'Noto Sans Thai', system-ui, sans-serif", "--font-serif": "'Noto Serif Thai', Georgia, serif" } as CSSProperties;
+
 
 /* ---------- ข้อมูลตัวอย่าง ---------- */
 type Platform = "mobile" | "pc" | "console";
@@ -137,7 +145,8 @@ const thError = (m: string) => {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <main className={`${noto.className} ${serif.variable} flex min-h-dvh justify-center bg-[#050506] [&_h1]:font-[family-name:var(--font-serif)] [&_h2]:font-[family-name:var(--font-serif)] [&_h1]:bg-gradient-to-r [&_h1]:from-[#F7E7A9] [&_h1]:to-[#D4AF37] [&_h1]:bg-clip-text [&_h1]:text-transparent [&_h2]:text-[#F1DDA0]`}>
+    <main className={`flex min-h-dvh justify-center bg-[#050506] [&_h1]:font-[family-name:var(--font-serif)] [&_h2]:font-[family-name:var(--font-serif)] [&_h1]:bg-gradient-to-r [&_h1]:from-[#F7E7A9] [&_h1]:to-[#D4AF37] [&_h1]:bg-clip-text [&_h1]:text-transparent [&_h2]:text-[#F1DDA0]`} style={FONT_VARS}>
+      <style>{FONT_CSS}</style>
       <div className="relative h-dvh w-full max-w-[390px] overflow-hidden bg-[radial-gradient(120%_55%_at_50%_-8%,#2E2E34_0%,#0F0F11_62%)] text-white sm:my-4 sm:h-[882px] sm:rounded-[28px] sm:shadow-[0_30px_80px_rgba(0,0,0,.6)] sm:ring-1 sm:ring-[#D4AF37]/45">
         <svg width="0" height="0" className="absolute" aria-hidden="true"><defs><linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FFF3C4"/><stop offset=".5" stopColor="#E8C872"/><stop offset="1" stopColor="#B8892B"/></linearGradient><linearGradient id="gSilver" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FAFAFC"/><stop offset=".55" stopColor="#B5B3BC"/><stop offset="1" stopColor="#6E6E78"/></linearGradient><linearGradient id="gBronze" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#E2B66B"/><stop offset=".6" stopColor="#9A6724"/><stop offset="1" stopColor="#6B4415"/></linearGradient></defs></svg>
         <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(212,175,55,.2),transparent_65%)]" />
@@ -411,7 +420,8 @@ export default function Page() {
   );
 
   return (
-    <main className={`${noto.className} ${serif.variable} flex min-h-dvh justify-center bg-[#050506] [&_h1]:font-[family-name:var(--font-serif)] [&_h2]:font-[family-name:var(--font-serif)] [&_h1]:bg-gradient-to-r [&_h1]:from-[#F7E7A9] [&_h1]:to-[#D4AF37] [&_h1]:bg-clip-text [&_h1]:text-transparent [&_h2]:text-[#F1DDA0]`}>
+    <main className={`flex min-h-dvh justify-center bg-[#050506] [&_h1]:font-[family-name:var(--font-serif)] [&_h2]:font-[family-name:var(--font-serif)] [&_h1]:bg-gradient-to-r [&_h1]:from-[#F7E7A9] [&_h1]:to-[#D4AF37] [&_h1]:bg-clip-text [&_h1]:text-transparent [&_h2]:text-[#F1DDA0]`} style={FONT_VARS}>
+      <style>{FONT_CSS}</style>
       <div className="relative h-dvh w-full max-w-[390px] overflow-hidden bg-[radial-gradient(120%_55%_at_50%_-8%,#2E2E34_0%,#0F0F11_62%)] text-white sm:my-4 sm:h-[882px] sm:rounded-[28px] sm:shadow-[0_30px_80px_rgba(0,0,0,.6)] sm:ring-1 sm:ring-[#D4AF37]/45">
         {toast && (
           <div role="status" className={`absolute left-1/2 top-3 z-50 w-[90%] -translate-x-1/2 rounded-xl px-4 py-3 text-sm shadow-lg ${toast.type === "error" ? "bg-red-500 text-white" : "bg-[#E8C872] text-[#0F0F11]"}`}>
