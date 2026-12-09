@@ -6,7 +6,9 @@ import { createClient } from "@supabase/supabase-js";
 /* ---------- Supabase (ไม่ต้องมีไฟล์ lib แยก) ---------- */
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://asiandoyoidcfnxkrvqi.supabase.co";
 // รองรับทั้ง publishable key (sb_publishable_...) แบบใหม่ และ anon key แบบเดิม
-const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+/** วางคีย์ (sb_publishable_... หรือ anon) ระหว่างเครื่องหมายคำพูดตรงนี้ได้เลย ไม่ต้องตั้ง .env (คีย์ชนิดนี้เป็นคีย์สาธารณะ) */
+const KEY_IN_CODE = "";
+const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || KEY_IN_CODE;
 /** false = ยังไม่ได้ใส่ publishable/anon key ใน .env.local / Environment Variables บน Vercel */
 const supabaseReady = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY || "placeholder-anon-key");
@@ -204,7 +206,7 @@ function AuthScreen({ onLogin }: { onLogin: (username: string) => void }) {
     if (!/^[A-Za-z0-9_.@-]{3,30}$/.test(u)) return fail("ชื่อผู้ใช้ 3–30 ตัว ใช้ได้เฉพาะ A-Z a-z 0-9 _ . @ -");
     if (password.length < 6) return fail("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
     if (mode === "register" && password !== confirm) return fail("รหัสผ่านทั้งสองช่องไม่ตรงกัน");
-    if (!supabaseReady) return fail("ยังไม่ได้ใส่ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ใน .env.local (หรือ Environment Variables บน Vercel) — ใส่แล้วต้องรีสตาร์ต/Deploy ใหม่");
+    if (!supabaseReady) return fail("ยังไม่ได้ใส่คีย์ Supabase — วางคีย์ในตัวแปร KEY_IN_CODE ที่ต้นไฟล์ page.tsx (หรือใส่ใน .env.local) แล้วรันใหม่/Deploy ใหม่");
     setBusy(true);
     try {
       const fn = mode === "login" ? "login_user" : "register_user";
@@ -236,7 +238,7 @@ function AuthScreen({ onLogin }: { onLogin: (username: string) => void }) {
 
         {!supabaseReady && (
           <p role="alert" className="mt-5 rounded-xl bg-[#9A6724]/25 px-3 py-2 text-xs text-[#F7E7A9]">
-            ยังไม่ได้ตั้งค่า Supabase — ใส่ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ใน .env.local แล้วรีสตาร์ต
+            ยังไม่ได้ใส่คีย์ Supabase — วางคีย์ในตัวแปร KEY_IN_CODE ที่ต้นไฟล์ page.tsx
           </p>
         )}
 
