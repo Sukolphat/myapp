@@ -133,14 +133,21 @@ const cardC = "rounded-2xl border-2 border-[#3A3A41] bg-[#1A1A1E] bg-gradient-to
 const baht = (n: number) => `฿ ${n.toLocaleString("th-TH")}`;
 
 /* ---------- ระบบล็อกอิน (Supabase Auth) ---------- */
+/** ดึงข้อความ error จาก Supabase (บางเวอร์ชันเป็น object ธรรมดา ไม่ใช่ Error) */
+const errText = (e: unknown) =>
+  e instanceof Error ? e.message
+  : typeof e === "object" && e !== null && "message" in e ? String((e as { message: unknown }).message)
+  : String(e);
+
+/** แปลง error เป็นภาษาไทย พร้อมแนบข้อความเดิมไว้ช่วยหาสาเหตุ */
 const thError = (m: string) => {
-  if (/invalid login credentials/i.test(m)) return "อีเมลหรือรหัสผ่านไม่ถูกต้อง";
-  if (/email not confirmed/i.test(m)) return "กรุณายืนยันอีเมลก่อนเข้าสู่ระบบ (ตรวจในกล่องจดหมาย)";
-  if (/already registered|already been registered/i.test(m)) return "อีเมลนี้ถูกใช้สมัครแล้ว";
+  if (/relation .* does not exist/i.test(m)) return `ไม่พบตาราง tbluser ในฐานข้อมูล — ${m}`;
+  if (/invalid api key|jwt|apikey/i.test(m)) return `anon key ไม่ถูกต้อง ตรวจ NEXT_PUBLIC_SUPABASE_ANON_KEY — ${m}`;
+  if (/could not find the function|PGRST202|function .* does not exist/i.test(m)) return `ยังไม่ได้รันไฟล์ SQL สร้างฟังก์ชัน login_user / register_user ใน Supabase — ${m}`;
+  if (/permission denied/i.test(m)) return `ไม่มีสิทธิ์เรียกฟังก์ชัน ให้รันคำสั่ง grant execute ... to anon ในไฟล์ SQL — ${m}`;
   if (/rate limit|too many/i.test(m)) return "ทำรายการถี่เกินไป กรุณารอสักครู่แล้วลองใหม่";
-  if (/password/i.test(m) && /(least|short|weak)/i.test(m)) return "รหัสผ่านสั้นหรือง่ายเกินไป";
-  if (/fetch|network/i.test(m)) return "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตหรือการตั้งค่า Supabase";
-  return "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง";
+  if (/failed to fetch|network|fetch/i.test(m)) return `เชื่อมต่อ Supabase ไม่ได้ ตรวจอินเทอร์เน็ตและ NEXT_PUBLIC_SUPABASE_URL — ${m}`;
+  return `เกิดข้อผิดพลาด: ${m}`;
 };
 
 function Shell({ children }: { children: ReactNode }) {
@@ -196,6 +203,7 @@ function AuthScreen({ onLogin }: { onLogin: (username: string) => void }) {
     if (!/^[A-Za-z0-9_.@-]{3,30}$/.test(u)) return fail("ชื่อผู้ใช้ 3–30 ตัว ใช้ได้เฉพาะ A-Z a-z 0-9 _ . @ -");
     if (password.length < 6) return fail("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
     if (mode === "register" && password !== confirm) return fail("รหัสผ่านทั้งสองช่องไม่ตรงกัน");
+    if (!supabaseReady) return fail("ยังไม่ได้ใส่ NEXT_PUBLIC_SUPABASE_ANON_KEY ใน .env.local (หรือ Environment Variables บน Vercel) — ใส่แล้วต้องรีสตาร์ต/Deploy ใหม่");
     setBusy(true);
     try {
       const fn = mode === "login" ? "login_user" : "register_user";
@@ -208,7 +216,7 @@ function AuthScreen({ onLogin }: { onLogin: (username: string) => void }) {
       }
       onLogin(data.username as string);
     } catch (err) {
-      fail(thError(err instanceof Error ? err.message : String(err)));
+      fail(thError(errText(err)));
     } finally {
       setBusy(false);
     }
