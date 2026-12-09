@@ -5,8 +5,9 @@ import { createClient } from "@supabase/supabase-js";
 
 /* ---------- Supabase (ไม่ต้องมีไฟล์ lib แยก) ---------- */
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://asiandoyoidcfnxkrvqi.supabase.co";
-const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-/** false = ยังไม่ได้ใส่ anon key ใน .env.local / Environment Variables บน Vercel */
+// รองรับทั้ง publishable key (sb_publishable_...) แบบใหม่ และ anon key แบบเดิม
+const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+/** false = ยังไม่ได้ใส่ publishable/anon key ใน .env.local / Environment Variables บน Vercel */
 const supabaseReady = Boolean(SUPABASE_URL && SUPABASE_KEY);
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY || "placeholder-anon-key");
 
@@ -142,7 +143,7 @@ const errText = (e: unknown) =>
 /** แปลง error เป็นภาษาไทย พร้อมแนบข้อความเดิมไว้ช่วยหาสาเหตุ */
 const thError = (m: string) => {
   if (/relation .* does not exist/i.test(m)) return `ไม่พบตาราง tbluser ในฐานข้อมูล — ${m}`;
-  if (/invalid api key|jwt|apikey/i.test(m)) return `anon key ไม่ถูกต้อง ตรวจ NEXT_PUBLIC_SUPABASE_ANON_KEY — ${m}`;
+  if (/invalid api key|jwt|apikey/i.test(m)) return `คีย์ Supabase ไม่ถูกต้อง ตรวจ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY — ${m}`;
   if (/could not find the function|PGRST202|function .* does not exist/i.test(m)) return `ยังไม่ได้รันไฟล์ SQL สร้างฟังก์ชัน login_user / register_user ใน Supabase — ${m}`;
   if (/permission denied/i.test(m)) return `ไม่มีสิทธิ์เรียกฟังก์ชัน ให้รันคำสั่ง grant execute ... to anon ในไฟล์ SQL — ${m}`;
   if (/rate limit|too many/i.test(m)) return "ทำรายการถี่เกินไป กรุณารอสักครู่แล้วลองใหม่";
@@ -203,7 +204,7 @@ function AuthScreen({ onLogin }: { onLogin: (username: string) => void }) {
     if (!/^[A-Za-z0-9_.@-]{3,30}$/.test(u)) return fail("ชื่อผู้ใช้ 3–30 ตัว ใช้ได้เฉพาะ A-Z a-z 0-9 _ . @ -");
     if (password.length < 6) return fail("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
     if (mode === "register" && password !== confirm) return fail("รหัสผ่านทั้งสองช่องไม่ตรงกัน");
-    if (!supabaseReady) return fail("ยังไม่ได้ใส่ NEXT_PUBLIC_SUPABASE_ANON_KEY ใน .env.local (หรือ Environment Variables บน Vercel) — ใส่แล้วต้องรีสตาร์ต/Deploy ใหม่");
+    if (!supabaseReady) return fail("ยังไม่ได้ใส่ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ใน .env.local (หรือ Environment Variables บน Vercel) — ใส่แล้วต้องรีสตาร์ต/Deploy ใหม่");
     setBusy(true);
     try {
       const fn = mode === "login" ? "login_user" : "register_user";
@@ -235,7 +236,7 @@ function AuthScreen({ onLogin }: { onLogin: (username: string) => void }) {
 
         {!supabaseReady && (
           <p role="alert" className="mt-5 rounded-xl bg-[#9A6724]/25 px-3 py-2 text-xs text-[#F7E7A9]">
-            ยังไม่ได้ตั้งค่า Supabase — ใส่ NEXT_PUBLIC_SUPABASE_ANON_KEY ใน .env.local แล้วรีสตาร์ต
+            ยังไม่ได้ตั้งค่า Supabase — ใส่ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ใน .env.local แล้วรีสตาร์ต
           </p>
         )}
 
